@@ -25,6 +25,8 @@
 #include "storm/modelchecker/distributional/DistributionalValueIterationOptions.h"
 #include "storm/modelchecker/prctl/SparseMdpPrctlModelChecker.h"
 #include "storm/modelchecker/results/ExplicitDistributionalCheckResult.h"
+#include "storm/modelchecker/results/ExplicitDistributionalCvarCheckResult.h"
+#include "storm/modelchecker/results/ExplicitQuantitativeCheckResult.h"
 #include "storm/models/sparse/Mdp.h"
 #include "storm/models/sparse/StandardRewardModel.h"
 #include "storm/models/sparse/StateLabeling.h"
@@ -51,6 +53,7 @@ class DistributionalSettingsScope {
         mementos.push_back(settings.overrideOption("budgetatoms", false));
         mementos.push_back(settings.overrideOption("alpha", false));
         mementos.push_back(settings.overrideOption("interpretation", false));
+        mementos.push_back(settings.overrideOption("show-distribution", false));
     }
 
     ~DistributionalSettingsScope() {
@@ -183,17 +186,16 @@ std::unique_ptr<storm::modelchecker::CheckResult> checkDistributionalFromStrings
     return checker.check(env, *distributionalFormula);
 }
 
-void expectInitialDistribution(std::unique_ptr<storm::modelchecker::CheckResult> const& result, double expectedValue,
-                               std::string const& expectedDistributionText) {
-    ASSERT_TRUE(result->isExplicitDistributionalCheckResult());
-    auto const& distributionalResult = result->asExplicitDistributionalCheckResult<double>();
-    EXPECT_FALSE(distributionalResult.isResultForAllStates());
-    ASSERT_TRUE(distributionalResult.hasFiniteDistribution(0));
-    EXPECT_NEAR(expectedValue, distributionalResult.getExpectedValue(0), 1e-8);
+void expectInitialCvar(std::unique_ptr<storm::modelchecker::CheckResult> const& result, double expectedValue) {
+    ASSERT_TRUE(result->isExplicitQuantitativeCheckResult());
+    auto const& quantitativeResult = result->asExplicitQuantitativeCheckResult<double>();
+    EXPECT_FALSE(quantitativeResult.isResultForAllStates());
+    ASSERT_EQ(1ul, quantitativeResult.getValueMap().size());
+    EXPECT_NEAR(expectedValue, quantitativeResult.getValueMap().at(0), 1e-8);
 
     std::stringstream stream;
     stream << *result;
-    EXPECT_NE(std::string::npos, stream.str().find(expectedDistributionText));
+    EXPECT_EQ(std::string::npos, stream.str().find('{'));
 }
 
 void expectParsedInterpretation(std::string const& settingsString,
@@ -287,6 +289,15 @@ TEST(SparseMdpDistributionalSettingsTest, ParsesCvarInterpretationSelection) {
                                storm::modelchecker::distributional::DistributionalCvarInterpretationSelection::Reward);
 }
 
+TEST(SparseMdpDistributionalSettingsTest, EnablesSelectedDistributionOutputOnlyByFlag) {
+    DistributionalSettingsScope settingsScope;
+    auto& settings = dynamic_cast<storm::settings::modules::DistributionalSettings&>(
+        storm::settings::mutableManager().getModule(storm::settings::modules::DistributionalSettings::moduleName));
+    EXPECT_FALSE(settings.isShowDistributionSet());
+    settingsScope.apply("--distributional:show-distribution");
+    EXPECT_TRUE(settings.isShowDistributionSet());
+}
+
 TEST(SparseMdpDistributionalSettingsTest, ResolvesAutoCvarInterpretationFromOptimizationDirection) {
     DistributionalSettingsScope settingsScope;
     auto& settings = dynamic_cast<storm::settings::modules::DistributionalSettings&>(
@@ -321,14 +332,19 @@ TEST(SparseMdpDistributionalModelCheckingTest, ComputesCvarResultFromPrismString
                                                  "--distributional:objective cvar --distributional:alpha 0.25 --distributional:atoms 41 "
                                                  "--distributional:stepsize 1");
 
-    ASSERT_TRUE(result->isExplicitDistributionalCheckResult());
-    auto const& distributionalResult = result->asExplicitDistributionalCheckResult<double>();
-    EXPECT_FALSE(distributionalResult.isResultForAllStates());
-    ASSERT_TRUE(distributionalResult.hasFiniteDistribution(0));
-    EXPECT_NEAR(6.5, distributionalResult.getExpectedValue(0), 1e-8);
+    expectInitialCvar(result, 7.0);
+}
 
+TEST(SparseMdpDistributionalModelCheckingTest, CvarCanExposeSelectedDistribution) {
+    auto result = checkDistributionalFromStrings(distributionalChoiceModelString(), "R{\"cost\"}min=? [ F \"target\" ];",
+                                                 "--distributional:objective cvar --distributional:alpha 0.25 --distributional:atoms 41 "
+                                                 "--distributional:stepsize 1 --distributional:show-distribution");
+
+    expectInitialCvar(result, 7.0);
+    auto const* detailedResult = dynamic_cast<storm::modelchecker::ExplicitDistributionalCvarCheckResult<double> const*>(result.get());
+    ASSERT_NE(nullptr, detailedResult);
     std::stringstream stream;
-    stream << *result;
+    stream << detailedResult->getDistributionResult();
     EXPECT_NE(std::string::npos, stream.str().find("{6: 0.5, 7: 0.5}"));
 }
 
@@ -337,18 +353,18 @@ TEST(SparseMdpDistributionalModelCheckingTest, CvarIgnoresBudgetAtomsFromPrismSt
 
     auto oneBudgetAtom = checkDistributionalFromStrings(distributionalChoiceModelString(), "R{\"cost\"}min=? [ F \"target\" ];",
                                                         cvarSettings + " --distributional:budgetatoms 1");
-    expectInitialDistribution(oneBudgetAtom, 6.5, "{6: 0.5, 7: 0.5}");
+    expectInitialCvar(oneBudgetAtom, 7.0);
 
     auto severalBudgetAtoms = checkDistributionalFromStrings(distributionalChoiceModelString(), "R{\"cost\"}min=? [ F \"target\" ];",
                                                              cvarSettings + " --distributional:budgetatoms 3");
-    expectInitialDistribution(severalBudgetAtoms, 6.5, "{6: 0.5, 7: 0.5}");
+    expectInitialCvar(severalBudgetAtoms, 7.0);
 }
 
 TEST(SparseMdpDistributionalModelCheckingTest, ComputesCvarResultsForExplicitInterpretationsFromPrismStrings) {
     std::string const cvarSettings = "--distributional:objective cvar --distributional:alpha 0.25 --distributional:atoms 41 --distributional:stepsize 1";
 
     auto maxRewardAuto = checkDistributionalFromStrings(distributionalChoiceModelString(), "R{\"cost\"}max=? [ F \"target\" ];", cvarSettings);
-    expectInitialDistribution(maxRewardAuto, 6.5, "{6: 0.5, 7: 0.5}");
+    expectInitialCvar(maxRewardAuto, 6.0);
 
     STORM_SILENT_EXPECT_THROW(checkDistributionalFromStrings(distributionalChoiceModelString(), "R{\"cost\"}max=? [ F \"target\" ];",
                                                              cvarSettings + " --distributional:interpretation cost"),

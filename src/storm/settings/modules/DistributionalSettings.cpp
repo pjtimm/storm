@@ -22,6 +22,7 @@ std::string const DistributionalSettings::maxIterationsOptionName = "maxiter";
 std::string const DistributionalSettings::budgetAtomsOptionName = "budgetatoms";
 std::string const DistributionalSettings::alphaOptionName = "alpha";
 std::string const DistributionalSettings::interpretationOptionName = "interpretation";
+std::string const DistributionalSettings::showDistributionOptionName = "show-distribution";
 
 DistributionalSettings::DistributionalSettings() : ModuleSettings(moduleName) {
     std::vector<std::string> objectives = {"risk-neutral", "cvar"};
@@ -99,6 +100,9 @@ DistributionalSettings::DistributionalSettings() : ModuleSettings(moduleName) {
                                          .setDefaultValueString("auto")
                                          .build())
                         .build());
+    this->addOption(storm::settings::OptionBuilder(moduleName, showDistributionOptionName, false, "Also print the selected distribution for a CVaR objective.")
+                        .setIsAdvanced()
+                        .build());
 }
 
 DistributionalSettings::Objective DistributionalSettings::getObjective() const {
@@ -155,6 +159,10 @@ storm::modelchecker::distributional::DistributionalCvarInterpretationSelection D
         return storm::modelchecker::distributional::DistributionalCvarInterpretationSelection::Reward;
     }
     STORM_LOG_THROW(false, storm::exceptions::IllegalArgumentValueException, "Unknown distributional CVaR interpretation '" << interpretation << "'.");
+}
+
+bool DistributionalSettings::isShowDistributionSet() const {
+    return this->getOption(showDistributionOptionName).getHasOptionBeenSet();
 }
 
 bool DistributionalSettings::check() const {

@@ -25,6 +25,7 @@ class SparseMdpCvarObjective {
     using PreprocessorResult = typename SparseMdpCvarPreprocessor<ValueType>::Result;
 
     struct Result {
+        ValueType value;
         DistributionMap distributions;
     };
 

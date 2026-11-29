@@ -15,6 +15,7 @@
 #include "storm/exceptions/OptionParserException.h"
 #include "storm/io/file.h"
 #include "storm/modelchecker/results/CheckResult.h"
+#include "storm/modelchecker/results/ExplicitDistributionalCvarCheckResult.h"
 #include "storm/modelchecker/results/ExplicitParetoCurveCheckResult.h"
 #include "storm/modelchecker/results/SymbolicQualitativeCheckResult.h"
 #include "storm/models/ModelBase.h"
@@ -1115,6 +1116,12 @@ void printResult(std::unique_ptr<storm::modelchecker::CheckResult> const& result
         STORM_PRINT((storm::utility::resources::isTerminate() ? "Result till abort" : "Result")
                     << " (for " << (filterStatesFormula.isInitialFormula() ? "initial" : ss.str()) << " states): ");
         printFilteredResult<ValueType>(result, filterType);
+        if constexpr (std::is_same_v<ValueType, double> || std::is_same_v<ValueType, storm::RationalNumber>) {
+            auto const* distributionalCvarResult = dynamic_cast<storm::modelchecker::ExplicitDistributionalCvarCheckResult<ValueType> const*>(result.get());
+            if (distributionalCvarResult && !distributionalCvarResult->getDistributionResult().getDistributionMap().empty()) {
+                STORM_PRINT("Selected distribution: " << distributionalCvarResult->getDistributionResult() << '\n');
+            }
+        }
         if (watch) {
             STORM_PRINT("Time for model checking: " << *watch << ".\n");
         }

@@ -26,6 +26,7 @@ class DistributionalSettings : public ModuleSettings {
     uint64_t getNumberOfBudgetAtoms() const;
     double getAlpha() const;
     storm::modelchecker::distributional::DistributionalCvarInterpretationSelection getCvarInterpretationSelection() const;
+    bool isShowDistributionSet() const;
     bool check() const override;
 
     static const std::string moduleName;
@@ -40,6 +41,7 @@ class DistributionalSettings : public ModuleSettings {
     static const std::string budgetAtomsOptionName;
     static const std::string alphaOptionName;
     static const std::string interpretationOptionName;
+    static const std::string showDistributionOptionName;
 };
 
 }  // namespace modules

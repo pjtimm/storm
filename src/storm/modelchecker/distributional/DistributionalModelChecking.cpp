@@ -12,6 +12,8 @@
 #include "storm/modelchecker/distributional/SparseMdpRiskNeutralObjective.h"
 #include "storm/modelchecker/results/CheckResult.h"
 #include "storm/modelchecker/results/ExplicitDistributionalCheckResult.h"
+#include "storm/modelchecker/results/ExplicitDistributionalCvarCheckResult.h"
+#include "storm/modelchecker/results/ExplicitQuantitativeCheckResult.h"
 #include "storm/models/sparse/Mdp.h"
 #include "storm/settings/SettingsManager.h"
 #include "storm/settings/modules/DistributionalSettings.h"
@@ -58,7 +60,11 @@ std::unique_ptr<CheckResult> performDistributionalModelChecking(Environment cons
                                                                                   preprocessorResult.stateActionRewards, preprocessorResult.targetStates,
                                                                                   preprocessorResult.properStates, options, cvarPreprocessorResult);
             auto result = objective.computeCvarOptimalDistribution();
-            return std::make_unique<ExplicitDistributionalCheckResult<SolutionType>>(std::move(result.distributions));
+            if (settings.isShowDistributionSet()) {
+                return std::make_unique<ExplicitDistributionalCvarCheckResult<SolutionType>>(preprocessorResult.initialState, result.value,
+                                                                                             std::move(result.distributions));
+            }
+            return std::make_unique<ExplicitQuantitativeCheckResult<SolutionType>>(preprocessorResult.initialState, result.value);
         }
     }
     STORM_LOG_THROW(false, storm::exceptions::NotSupportedException, "Unknown distributional objective.");

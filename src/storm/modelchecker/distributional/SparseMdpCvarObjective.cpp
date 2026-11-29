@@ -248,7 +248,7 @@ typename SparseMdpCvarObjective<ValueType>::Result SparseMdpCvarObjective<ValueT
 
     DistributionMap result;
     result.emplace(static_cast<storm::storage::sparse::state_type>(initialState), std::move(selectedDistribution.get()));
-    return Result{std::move(result)};
+    return Result{bestCvarValue, std::move(result)};
 }
 
 template<typename ValueType>

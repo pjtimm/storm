@@ -3,6 +3,7 @@
 
 #include <vector>
 
+#include "storm/adapters/RationalNumberAdapter.h"
 #include "storm/exceptions/NotSupportedException.h"
 #include "storm/modelchecker/distributional/DistributionalValueIterationOptions.h"
 #include "storm/modelchecker/distributional/SparseMdpCvarObjective.h"
@@ -112,6 +113,7 @@ TEST(SparseMdpCvarObjectiveTest, ReturnsOnlyInitialStateDistributionFromTopologi
     storm::modelchecker::distributional::SparseMdpCvarObjective<double> objective(matrix, rewards, targetStates, properStates, options, preprocessorResult);
     auto result = objective.computeCvarOptimalDistribution();
 
+    EXPECT_EQ(0.0, result.value);
     ASSERT_EQ(1ul, result.distributions.size());
     ASSERT_EQ(1ul, result.distributions.count(0));
     EXPECT_DOUBLE_EQ(0.0, result.distributions.at(0).getProjectedExpectedValue());
@@ -149,8 +151,47 @@ TEST(SparseMdpCvarObjectiveTest, AlphaAffectsSelectedInitialBudget) {
                                                                                            preprocessorResult);
     auto largeTailResult = largeTailObjective.computeCvarOptimalDistribution();
 
+    EXPECT_DOUBLE_EQ(4.0, smallTailResult.value);
+    EXPECT_NEAR(8.0 / 3.0, largeTailResult.value, 1e-12);
     EXPECT_DOUBLE_EQ(4.0, smallTailResult.distributions.at(0).getProjectedExpectedValue());
     EXPECT_NEAR(2.0, largeTailResult.distributions.at(0).getProjectedExpectedValue(), 1e-12);
+}
+
+TEST(SparseMdpCvarObjectiveTest, ReturnsExactTailValuesRatherThanSelectedDistributionMean) {
+    using ValueType = storm::RationalNumber;
+    storm::storage::SparseMatrixBuilder<ValueType> builder(4, 4, 5, true, true, 4);
+    builder.newRowGroup(0);
+    builder.addNextValue(0, 1, ValueType("1/2"));
+    builder.addNextValue(0, 2, ValueType("1/2"));
+    builder.newRowGroup(1);
+    builder.addNextValue(1, 3, ValueType(1));
+    builder.newRowGroup(2);
+    builder.addNextValue(2, 3, ValueType(1));
+    builder.newRowGroup(3);
+    builder.addNextValue(3, 3, ValueType(1));
+    auto matrix = builder.build();
+
+    std::vector<ValueType> rewards = {ValueType(0), ValueType(6), ValueType(7), ValueType(0)};
+    storm::storage::BitVector targetStates(4, std::vector<uint64_t>{3});
+    storm::storage::BitVector properStates(4, true);
+    storm::modelchecker::distributional::SparseMdpCvarPreprocessor<ValueType> preprocessor(matrix, rewards, targetStates, properStates, 0);
+    auto preprocessorResult = preprocessor.computeRewardBounds();
+
+    auto options = makeCvarOptions(11, 1);
+    options.alpha = 0.25;
+    storm::modelchecker::distributional::SparseMdpCvarObjective<ValueType> costObjective(matrix, rewards, targetStates, properStates, options,
+                                                                                         preprocessorResult);
+    auto costResult = costObjective.computeCvarOptimalDistribution();
+    EXPECT_EQ(ValueType(7), costResult.value);
+    EXPECT_EQ(ValueType("13/2"), costResult.distributions.at(0).getProjectedExpectedValue());
+
+    options.optimizationDirection = storm::solver::OptimizationDirection::Maximize;
+    options.cvarInterpretation = storm::modelchecker::distributional::DistributionalCvarInterpretation::Reward;
+    storm::modelchecker::distributional::SparseMdpCvarObjective<ValueType> rewardObjective(matrix, rewards, targetStates, properStates, options,
+                                                                                           preprocessorResult);
+    auto rewardResult = rewardObjective.computeCvarOptimalDistribution();
+    EXPECT_EQ(ValueType(6), rewardResult.value);
+    EXPECT_EQ(ValueType("13/2"), rewardResult.distributions.at(0).getProjectedExpectedValue());
 }
 
 TEST(SparseMdpCvarObjectiveTest, SupportsOnlyProvedDirectionAndInterpretationPairs) {
